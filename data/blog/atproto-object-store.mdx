@@ -44,6 +44,8 @@ The repository layer gives us a write boundary on top of S3. Atproto repositorie
 
 The derived views are a secondary dataset produced by consuming the replication logs. Durability is only a performance and availability question, so we don't persist to S3 here; we can dump to local disk. Each view comes at a low marginal cost because they're produced outside of the write path, so we can scale them horizontally without a lot of trouble. We can also use a variety of data engines here: Clickhouse, Elastic, Cassandra, etc.
 
+## Islands of strict consistency
+
 We combine datasets from multiple repositories in the derived views, so we have to account for eventual consistency. Updates for each repository arrive in independent orders. Content-hash links help us track dependencies between repos.
 
 ```mermaid
