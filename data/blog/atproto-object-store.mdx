@@ -108,6 +108,4 @@ You can look at vlpds as adding S3's durability to atproto, but the reverse is a
 
 Using space repos for internal data may come down to the write APIs we need. We may want more transactional tools than the [space repo API](https://atproto.com/blog/the-spaces-public-beta-is-now-live#xrpc-api) exposes. A custom implementation could add a richer write API alongside the standard endpoints, while preserving the repository format and sync protocol. This would be a relatively minor affordance to add.
 
-We haven't yet adopted vlpds internally because we've been wrapped up with [**launching spaces**](https://atproto.com/blog/the-spaces-public-beta-is-now-live), but its design is a leading candidate for a long-overdue fleet upgrade. Once it's done, I'll be eager to explore internal spaces 
-
-I'm not sure yet whether we'll shift from our various internal Postgres instances over to spaces on vlpds, but I'm definitely going to be bringing it up in our next meetings. For a company running its own machines, building a reusable internal cloud is a gradual process. Solving durable compute-independent storage would be a great win. 
+We haven't yet adopted vlpds internally because we've been wrapped up with [**launching spaces**](https://atproto.com/blog/the-spaces-public-beta-is-now-live), but its design is a leading candidate for a long-overdue fleet upgrade. Once it's done, I'll be eager to explore internal spaces. For a company running its own internal cloud, solving durable, compute-independent storage would be a great win. 
