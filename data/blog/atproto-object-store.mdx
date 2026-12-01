@@ -8,10 +8,9 @@ images: ['/static/images/atproto-object-store/card-illustration.png']
 ---
 
 import Callout from '@/components/Callout'
+import VlpdsWritePath from '@/components/VlpdsWritePath'
 
 A bit ago, [Jaz](https://jazco.dev/) mentioned that she's a big believer in building around object stores (the "zero disk architecture" [[1](https://www.pingcap.com/blog/object-storage-new-backbone-data-architecture/), [2](https://turbopuffer.com/blog/object-storage-queue), [3](https://www.tigrisdata.com/blog/object-storage-all-need/)]). The topic first came up when we were looking at the trend of Kafka-likes adopting S3: WarpStream, Bufstream, Kafka diskless. I didn't think much of it at the time, but then she built [vlpds](https://pds.sensorthings.dev/docs) and got me thinking...
-
-With [**atproto spaces**](https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md) launching, could vlpds be useful for *internal datasets* as well as on-network user data?
 
 Systems need to survive machine turnover, and building new durable systems is quite hard. The S3s can have higher write latencies&dagger;, but they provide distributed storage that's operationally simple, adequately featured, and widely available.
 
@@ -19,13 +18,68 @@ Systems need to survive machine turnover, and building new durable systems is qu
 &dagger; The write latency problem can be overstated. Foundation and Scylla achieve 1-5ms writes [[4](https://medium.com/@jingyuzhou/modeling-commit-latency-in-foundationdb-2338f6d7509b), [5](https://www.scylladb.com/2021/01/21/cockroachdb-vs-scylla-benchmark/)], while Seaweed, Minio, and S3 Express write within 10ms [[6](https://dev.to/grfdsasdvef/seaweedfs-vs-minio-high-concurrency-distributed-s3-object-storage-at-multi-petabyte-scale-427n)]. Standard S3 and R2 are 50-200ms, and that likely drives this perception to be worse than it actually is.
 </Callout>
 
-We run our own hardware at Bluesky, so things that people take for granted in the cloud have to be specifically designed with each system we build. We know how difficult it can be to manage machines that are bound to their storage. Building around reliable storage so that we can churn the compute would be extremely appealing.
+We run our own hardware at Bluesky, so things that people take for granted in the cloud have to be specifically designed with each system we build. We know how difficult it can be to manage machines that are bound to their storage, but also each new cluster is a drain on our ops and engineering.
+
+Ideally we'd reuse a few core primitives like [SeaweedFS](https://github.com/seaweedfs/seaweedfs). For building applications we need a more featureful database than the S3 API provides though; something like vlpds. With [**atproto spaces**](https://atproto.com/blog/the-spaces-public-beta-is-now-live) launching, could vlpds host more than user accounts? Could it also be a reusable internal datastore?
 
 ## Adding atproto to S3
 
-You can look at vlpds as adding S3's durability to atproto, but the reverse is also true: vlpds adds atproto to S3. Putting organization-controlled repositories into internal [spaces](https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md) lets us fold their data into the same indexing infrastructure that consumes public atproto records.
+For those unfamiliar, an "atproto PDS" hosts JSON document stores, which we call repositories. Repos provide atomic batch commits, compare-and-swap preconditions, globally addressed & linkable objects, and signed replication logs which sync across the internet. Historically it has only handled public data, but the new [**spaces protocol**](https://atproto.com/blog/the-spaces-public-beta-is-now-live) means we can use it for non-public data.
 
-For those unfamiliar, a "PDS" hosts atproto data repostories. Atproto repositories are JSON document stores. They provide atomic batch commits, compare-and-swap preconditions, globally addressed & linkable objects, and signed replication logs which are meant for sync across companies. Historically it has only handled public data, but the new [**spaces protocol**](https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md) means we can use it for non-public data.
+```mermaid
+flowchart TD
+    subgraph vlpds[vlpds]
+        subgraph Atproto[atproto]
+            C[Linked JSON]
+            B[Atomic batches]
+            D[Replication logs]
+        end
+        subgraph S3[S3]
+            A[Durability]
+            E[Simple ops]
+        end
+    end
+```
+
+vlpds puts both the replication log and the PDS state in an S3 bucket. Repos are grouped into shards, each owned by one node. Any node can accept a request and forward it to the owner; memory and local disk serve as caches. [[7](https://pds.sensorthings.dev/docs/architecture)].
+
+On a write, a repo worker updates the Merkle search tree and signs the commit. A node-wide log writer batches commits from all of its shards into segments in the bucket. It can prepare later commits while earlier uploads are in flight, but it doesn't acknowledge a write until its segment and every earlier segment are durable. This spreads the cost of each object-store request over many commits. [[8](https://pds.sensorthings.dev/docs/the-path-of-a-commit)].
+
+<VlpdsWritePath />
+
+Each shard also has a SlateDB database for reading records and repo state. vlpds applies durable log entries to SlateDB's in-memory table before returning HTTP 200, so a read after the write sees the new state. SlateDB later flushes that state into sorted tables (SSTs) in the bucket. Its own write-ahead log is disabled because vlpds's log already provides the durable copy. [[9](https://pds.sensorthings.dev/docs/state-storage)].
+
+The same log feeds the atproto firehose. If a node fails, a replacement takes over its shards after fencing off the old node's log, then recovers their state by replaying entries after the last checkpoint. That's the part I find appealing: the bucket holds the durable state, and we can replace the machines that serve it. [[7](https://pds.sensorthings.dev/docs/architecture)].
+
+## Performance
+
+The benchmarks give a useful sense of the scale a single node can handle. (In practice you use multiple nodes.) These runs used local MinIO, with a 25ms median delay injected into log-segment PUTs for the write tests. Write throughput saturated at 50k/s, which is notable because the public firehose currently averages 500-1k write events for the entire network.
+
+<figure className="not-prose my-8">
+  <div className="overflow-x-auto" role="region" aria-label="Scrollable vlpds benchmark chart" tabIndex={0}>
+    <img
+      src="/static/images/atproto-object-store/vlpds-benchmarks.svg"
+      width="900"
+      height="664"
+      alt="vlpds on local MinIO: at 25k, 50k and 75k offered commits per second, completed throughput was 25.2k, 49.6k and 58.8k, with median write latencies of 66.3, 105.9 and 289.3ms and p99 latencies of 121.9, 476.7 and 705ms. A separate getRecord test reached 85.2k reads per second, with 0.75ms median and 1.26ms p99 latency."
+      className="block h-auto w-full min-w-[720px]"
+      loading="lazy"
+    />
+  </div>
+  <figcaption className="mt-3 text-sm text-gray-500 dark:text-gray-400">
+    <a href="https://github.com/jazware/vlpds/blob/1b7958e32eae510c16d8854380b4d0627f6244a3/bench/results/benchbox-2026-10-03-round3/quick/SUMMARY.md" className="underline">Results</a> · <a href="https://github.com/jazware/vlpds/blob/1b7958e32eae510c16d8854380b4d0627f6244a3/bench/results/2026-10-02-benchbox/RESULTS.md#machine" className="underline">Test hardware</a>
+  </figcaption>
+</figure>
+
+SeaweedFS published a test that measured 4.36ms median PUTs and 2.79ms GETs for small JSON objects on a shared two-vCPU VM at concurrency one. That's a storage measurement, not a vlpds result. [[12](https://seaweedfs.com/blog/zstd-custom-dictionaries/)]. I'd expect that lower storage latency to improve vlpds' write acks and cache-miss reads, but we'll need a matching vlpds benchmark to put numbers on the difference.
+
+<Callout small>
+S3 Express One Zone offers single-digit millisecond access within one availability zone, but its directory buckets lack the ordered listing and `StartAfter` behavior vlpds currently requires. Using it would need compatibility work as well as a new benchmark. [[13](https://docs.aws.amazon.com/solutions/writing-high-transaction-workloads-on-amazon-s3-express-one-zone/), [14](https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListObjectsV2.html), [15](https://github.com/jazware/vlpds/blob/1b7958e32eae510c16d8854380b4d0627f6244a3/docs/operations/object-store.md#what-vlpds-needs-from-a-store)].
+</Callout>
+
+## Ingestion pipeline
+
+Atproto leans heavily on asynchronous processing because it's an internet protocol. It expects independent indexing processes across the world which don't know about each other. This ingestion pipeline extends the querying capability beyond the relatively dumb PDS APIs.
 
 ```mermaid
 flowchart LR
@@ -42,24 +96,18 @@ flowchart LR
     J --> V3[(Elastic)]
 ```
 
-Atproto leans heavily on asynchronous processing because it's an internet protocol. It expects independent indexing processes across the world which don't know about each other. It's designed for scaling large datasets and adapting to faults. We sync repos into a variety of engines: Clickhouse, Elastic Search, ScyllaDB, and more. Each view comes at a low marginal cost because they're produced outside of the write path, so we can scale them horizontally without a lot of trouble.
+We sync repos into a variety of engines: Clickhouse, Elastic Search, ScyllaDB, etc. Each view comes at a low marginal cost because they're produced outside of the write path, so we can scale them horizontally without a lot of trouble. Durability is only a performance and availability question, so we don't persist to S3 here; we can use the local disk here.
 
-```mermaid
-flowchart TD
-    subgraph vlpds[vlpds]
-        subgraph Atproto[atproto]
-            C[Linkable JSON]
-            B[Atomic batches]
-            D[Replication logs]
-        end
-        subgraph S3[S3]
-            A[Durability]
-            E[Simple ops]
-        end
-    end
-```
+We combine datasets from multiple repositories in the derived views, so we have to account for eventual consistency. Updates for each repository arrive in independent orders. Content-hash links help us track dependencies between repos. When strict consistency is needed to enforce invariants, we put all of the relevant data into the same repository. For example, a users table that needs to enforce unique usernames would need to place the full table into one repo.
 
-Using space repos for internal data comes down to the APIs we need. We may want more transactional tools than the [space repo API](https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md#xrpc-api) exposes. A custom implementation could add a richer write API alongside the standard endpoints, while preserving the repository format and sync protocol.
+The other important dynamic to watch is freshness. Replication is asynchronous and will update each receiving view on its own time. If you're aiming to read-your-own-writes on the derived view, you'll want a way to poll the view for ingestion state. Essentially you hold until `putRecord` returns *and* until `view.hasProcessed(record)` returns true. If you do that, be sure to bound your wait, and treat the view update as a secondary concern. Once `putRecord` has 200ed, the update has successfully committed.
 
-I'm not sure yet whether we'll shift from our various internal Postgres instances over to spaces on vlpds, but I'm definitely going to be bringing it up in our next meeting.
+## Forward evaluation
 
+You can look at vlpds as adding S3's durability to atproto, but the reverse is also true: vlpds adds atproto to S3. Putting org-internal data into spaces would let us fold their data into the same indexing infrastructure that we've already built to handle public atproto data.
+
+Using space repos for internal data may come down to the write APIs we need. We may want more transactional tools than the [space repo API](https://atproto.com/blog/the-spaces-public-beta-is-now-live#xrpc-api) exposes. A custom implementation could add a richer write API alongside the standard endpoints, while preserving the repository format and sync protocol. This would be a relatively minor affordance to add.
+
+We haven't yet adopted vlpds internally because we've been wrapped up with [**launching spaces**](https://atproto.com/blog/the-spaces-public-beta-is-now-live), but its design is a leading candidate for a long-overdue fleet upgrade. Once it's done, I'll be eager to explore internal spaces 
+
+I'm not sure yet whether we'll shift from our various internal Postgres instances over to spaces on vlpds, but I'm definitely going to be bringing it up in our next meetings. For a company running its own machines, building a reusable internal cloud is a gradual process. Solving durable compute-independent storage would be a great win. 

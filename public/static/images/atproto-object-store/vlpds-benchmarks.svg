@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="664" viewBox="0 0 900 664" role="img" aria-labelledby="title description">
+<title id="title">vlpds write and read benchmarks on local MinIO</title>
+<desc id="description">One 16-core host, benchmark b252b08, October 3, 2026. At base offered write rates of 25k, 50k and 75k commits/s, achieved throughput is 25.2k, 49.6k and 58.8k; write latency p50/p99 is 66.3/121.9, 105.9/476.7 and 289.3/705.0 milliseconds respectively. Writes include a 200/s hot repo and 25ms median injected log-PUT delay, lognormal sigma 0.5. A separate getRecord test with 64 requests in flight and no injected delay achieves 85,224 reads/s, with p50 0.748ms and p99 1.256ms. These are local MinIO results, not measurements of Amazon S3.</desc>
+<metadata>{&quot;writes&quot;: [{&quot;target&quot;: 25000, &quot;completed&quot;: 25200, &quot;p50&quot;: 66.3, &quot;p99&quot;: 121.9}, {&quot;target&quot;: 50000, &quot;completed&quot;: 49618, &quot;p50&quot;: 105.9, &quot;p99&quot;: 476.7}, {&quot;target&quot;: 75000, &quot;completed&quot;: 58780, &quot;p50&quot;: 289.3, &quot;p99&quot;: 705.0}], &quot;reads&quot;: {&quot;completed&quot;: 85224, &quot;p50&quot;: 0.748, &quot;p99&quot;: 1.256, &quot;errors&quot;: 0}, &quot;source&quot;: &quot;https://github.com/jazware/vlpds/blob/1b7958e32eae510c16d8854380b4d0627f6244a3/bench/results/benchbox-2026-10-03-round3/quick/SUMMARY.md&quot;, &quot;tested_commit&quot;: &quot;b252b08&quot;, &quot;assumptions&quot;: {&quot;host&quot;: &quot;16 cores / 32 threads; vlpds, MinIO and load generator share the host&quot;, &quot;storage&quot;: &quot;local single-drive MinIO on NVMe&quot;, &quot;writes&quot;: &quot;1M repos, 50k active; target load plus a 200/s hot repo; 25 ms median lognormal delay on segment PUTs, sigma 0.5&quot;, &quot;reads&quot;: &quot;getRecord; 2,000 repos with 100 records each; 64 in flight; no injected delay&quot;, &quot;scope&quot;: &quot;Separate lab tests, not AWS S3 measurements or simultaneous read/write throughput&quot;}}</metadata>
+<rect width="900" height="664" rx="12" fill="#ffffff"/>
+<g font-family="Space Grotesk, ui-sans-serif, system-ui, sans-serif" fill="#28253d">
+<text x="32" y="40" font-size="23" fill="#28253d" font-weight="500" text-anchor="start">vlpds: measured performance</text>
+<text x="32" y="66" font-size="15" fill="#676477" font-weight="400" text-anchor="start">Local MinIO · one 16-core host · b252b08 · October 3, 2026</text>
+<rect x="24" y="92" width="416" height="286" rx="10" fill="#fcf8ff" stroke="#ddd7e6"/>
+<rect x="460" y="92" width="416" height="286" rx="10" fill="#fcf8ff" stroke="#ddd7e6"/>
+<rect x="24" y="396" width="416" height="190" rx="10" fill="#f4fcfa" stroke="#ddd7e6"/>
+<rect x="460" y="396" width="416" height="190" rx="10" fill="#f4fcfa" stroke="#ddd7e6"/>
+<text x="44" y="124" font-size="20" fill="#28253d" font-weight="500" text-anchor="start">Write throughput</text>
+<text x="44" y="149" font-size="14" fill="#676477" font-weight="400" text-anchor="start">+25 ms median log-PUT delay</text>
+<text x="44" y="176" font-size="13" fill="#676477" font-weight="400" text-anchor="start">Base load</text>
+<text x="122" y="176" font-size="13" fill="#676477" font-weight="400" text-anchor="start">Completed commits/s</text>
+<line x1="122.0" y1="190" x2="122.0" y2="337" stroke="#e5e1eb" stroke-width="1"/>
+<text x="122.0" y="359" font-size="13" fill="#676477" font-weight="400" text-anchor="middle">0</text>
+<line x1="239.5" y1="190" x2="239.5" y2="337" stroke="#e5e1eb" stroke-width="1"/>
+<text x="239.5" y="359" font-size="13" fill="#676477" font-weight="400" text-anchor="middle">30k</text>
+<line x1="357.0" y1="190" x2="357.0" y2="337" stroke="#e5e1eb" stroke-width="1"/>
+<text x="357.0" y="359" font-size="13" fill="#676477" font-weight="400" text-anchor="middle">60k</text>
+<text x="44" y="214" font-size="14" fill="#28253d" font-weight="400" text-anchor="start">25k/s</text>
+<rect x="122" y="202" width="98.7" height="17" rx="3" fill="#b99fdf" stroke="none"/>
+<text x="227.7" y="215" font-size="14" fill="#28253d" font-weight="500" text-anchor="start">25.2k</text>
+<text x="44" y="272" font-size="14" fill="#28253d" font-weight="400" text-anchor="start">50k/s</text>
+<rect x="122" y="260" width="194.34" height="17" rx="3" fill="#b99fdf" stroke="none"/>
+<text x="323.34" y="273" font-size="14" fill="#28253d" font-weight="500" text-anchor="start">49.6k</text>
+<text x="44" y="330" font-size="14" fill="#28253d" font-weight="400" text-anchor="start">75k/s</text>
+<rect x="122" y="318" width="230.22" height="17" rx="3" fill="#b99fdf" stroke="none"/>
+<text x="359.22" y="331" font-size="14" fill="#28253d" font-weight="500" text-anchor="start">58.8k</text>
+<text x="44" y="348" font-size="12" fill="#8760ae" font-weight="400" text-anchor="start">saturated</text>
+<text x="480" y="124" font-size="20" fill="#28253d" font-weight="500" text-anchor="start">Write latency</text>
+<text x="480" y="149" font-size="14" fill="#676477" font-weight="400" text-anchor="start">Same write runs · milliseconds</text>
+<text x="480" y="176" font-size="13" fill="#676477" font-weight="400" text-anchor="start">Base load</text>
+<rect x="588" y="166" width="13" height="10" rx="2" fill="#b99fdf" stroke="none"/>
+<text x="608" y="176" font-size="13" fill="#676477" font-weight="400" text-anchor="start">p50</text>
+<rect x="687" y="166" width="13" height="10" rx="2" fill="#43a99a" stroke="none"/>
+<text x="707" y="176" font-size="13" fill="#676477" font-weight="400" text-anchor="start">p99</text>
+<line x1="550.0" y1="190" x2="550.0" y2="337" stroke="#e5e1eb" stroke-width="1"/>
+<text x="550.0" y="359" font-size="13" fill="#676477" font-weight="400" text-anchor="middle">0</text>
+<line x1="675.0" y1="190" x2="675.0" y2="337" stroke="#e5e1eb" stroke-width="1"/>
+<text x="675.0" y="359" font-size="13" fill="#676477" font-weight="400" text-anchor="middle">400</text>
+<line x1="800.0" y1="190" x2="800.0" y2="337" stroke="#e5e1eb" stroke-width="1"/>
+<text x="800.0" y="359" font-size="13" fill="#676477" font-weight="400" text-anchor="middle">800</text>
+<text x="480" y="214" font-size="14" fill="#28253d" font-weight="400" text-anchor="start">25k/s</text>
+<rect x="550" y="194" width="20.72" height="11" rx="2" fill="#b99fdf" stroke="none"/>
+<text x="576.72" y="204" font-size="13" fill="#28253d" font-weight="400" text-anchor="start">66.3</text>
+<rect x="550" y="212" width="38.09" height="11" rx="2" fill="#43a99a" stroke="none"/>
+<text x="594.09" y="222" font-size="13" fill="#28253d" font-weight="400" text-anchor="start">121.9</text>
+<text x="480" y="272" font-size="14" fill="#28253d" font-weight="400" text-anchor="start">50k/s</text>
+<rect x="550" y="252" width="33.09" height="11" rx="2" fill="#b99fdf" stroke="none"/>
+<text x="589.09" y="262" font-size="13" fill="#28253d" font-weight="400" text-anchor="start">105.9</text>
+<rect x="550" y="270" width="148.97" height="11" rx="2" fill="#43a99a" stroke="none"/>
+<text x="704.97" y="280" font-size="13" fill="#28253d" font-weight="400" text-anchor="start">476.7</text>
+<text x="480" y="330" font-size="14" fill="#28253d" font-weight="400" text-anchor="start">75k/s</text>
+<rect x="550" y="310" width="90.41" height="11" rx="2" fill="#b99fdf" stroke="none"/>
+<text x="646.41" y="320" font-size="13" fill="#28253d" font-weight="400" text-anchor="start">289.3</text>
+<rect x="550" y="328" width="220.31" height="11" rx="2" fill="#43a99a" stroke="none"/>
+<text x="776.31" y="338" font-size="13" fill="#28253d" font-weight="400" text-anchor="start">705</text>
+<text x="44" y="428" font-size="20" fill="#28253d" font-weight="500" text-anchor="start">Read throughput</text>
+<text x="44" y="453" font-size="14" fill="#676477" font-weight="400" text-anchor="start">getRecord · 64 requests in flight</text>
+<text x="44" y="502" font-size="32" fill="#28253d" font-weight="500" text-anchor="start">85.2k reads/s</text>
+<text x="44" y="536" font-size="15" fill="#28253d" font-weight="400" text-anchor="start">2,000 repos × 100 records</text>
+<text x="44" y="561" font-size="14" fill="#676477" font-weight="400" text-anchor="start">No injected storage delay</text>
+<text x="480" y="428" font-size="20" fill="#28253d" font-weight="500" text-anchor="start">Read latency</text>
+<text x="480" y="453" font-size="14" fill="#676477" font-weight="400" text-anchor="start">Same getRecord run · HTTP latency</text>
+<text x="480" y="502" font-size="32" fill="#28253d" font-weight="500" text-anchor="start">0.75 ms</text>
+<text x="677" y="502" font-size="32" fill="#28253d" font-weight="500" text-anchor="start">1.26 ms</text>
+<text x="480" y="536" font-size="15" fill="#676477" font-weight="400" text-anchor="start">p50</text>
+<text x="677" y="536" font-size="15" fill="#676477" font-weight="400" text-anchor="start">p99</text>
+<text x="480" y="561" font-size="14" fill="#676477" font-weight="400" text-anchor="start">Local reads; no cold-cloud measurement</text>
+<text x="32" y="615" font-size="14" fill="#676477" font-weight="400" text-anchor="start">Writes: 1M repos / 50k active + a 200/s hot repo; log-PUT delay has σ = 0.5.</text>
+<text x="32" y="640" font-size="14" fill="#676477" font-weight="400" text-anchor="start">Node, MinIO and load generator share the host. Write and read tests ran separately.</text>
+</g></svg>
