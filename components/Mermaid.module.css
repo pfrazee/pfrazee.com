@@ -1,0 +1,13 @@
+.canvas {
+  overflow-x: auto;
+  padding: 1rem;
+  /* Match the text metrics Mermaid uses when measuring outside the article. */
+  letter-spacing: normal;
+}
+
+.canvas :global(svg) {
+  display: block;
+  height: auto;
+  max-width: 100%;
+  margin-inline: auto;
+}

@@ -1,0 +1,92 @@
+---
+title: The atproto object store architecture
+date: '2026-11-29'
+tags: ['atproto', 'bsky']
+draft: false
+summary: Building around durable objects, synchronization, and independent indexes lets an application combine its own data with records published on atproto.
+images: ['/static/images/atproto-object-store/card.png']
+---
+
+import Callout from '@/components/callout'
+
+A bit ago, [Jaz](https://jazco.dev/) mentioned that she's a big believer in building around object stores (the "zero disk architecture" [[1](https://www.pingcap.com/blog/object-storage-new-backbone-data-architecture/), [2](https://turbopuffer.com/blog/object-storage-queue), [3](https://www.tigrisdata.com/blog/object-storage-all-need/)]). The topic first came up when we were looking at the trend of Kafka-likes adopting S3: WarpStream, Bufstream, Kafka diskless. I didn't think much of it at the time, but then she built [vlpds](https://pds.sensorthings.dev/docs) and got me thinking...
+
+With [**atproto spaces**](https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md) launching, could vlpds be as useful for internal datasets as it is for on-network user data?
+
+## Solving durable storage
+
+Systems need to survive machine turnover, and building new durable systems is quite hard. The S3s can have higher write latencies&dagger;, but they provide distributed storage that's operationally simple, adequately featured, and widely available.
+
+<Callout small>
+&dagger; The write latency problem can be overstated. Foundation and Scylla achieve 1-5ms writes [[4](https://medium.com/@jingyuzhou/modeling-commit-latency-in-foundationdb-2338f6d7509b), [5](https://www.scylladb.com/2021/01/21/cockroachdb-vs-scylla-benchmark/)], while Seaweed, Minio, and S3 Express write within 10ms [[6](https://dev.to/grfdsasdvef/seaweedfs-vs-minio-high-concurrency-distributed-s3-object-storage-at-multi-petabyte-scale-427n)]. Standard S3 and R2 are 50-200ms, and that likely drives this perception to be worse than it actually is.
+</Callout>
+
+We run our own hardware at Bluesky, so things that people take for granted in the cloud have to be specifically designed with each system we build. We know how difficult it can be to manage machines that are bound to their storage. Building around one or two solutions for reliable storage so that we can churn the compute would be extremely appealing.
+
+The question then is, how many internal use cases can we stack onto object storage?
+
+## Solving the query layer
+
+Turning JSON records into queryable views is something we've practiced quite a bit by now, because that's how atproto works. The architecture flows like this:
+
+```mermaid
+flowchart LR
+    subgraph Canonical
+        A[(Repository)]
+    end
+    A -->|Replication log|C
+    subgraph Derived
+        C[(Views and indexes)]
+    end
+```
+
+The repository layer gives us a write boundary on top of S3. Atproto repositories provide atomic batches and compare-and-swap preconditions; a writer can use those tools to enforce invariants such as uniqueness within a repository. Logs carry committed changes to derived views asynchronously.
+
+The derived views are a secondary dataset produced by consuming the replication logs. Durability is only a performance and availability question, so we don't persist to S3 here; we can dump to local disk. Each view comes at a low marginal cost because they're produced outside of the write path, so we can scale them horizontally without a lot of trouble. We can also use a variety of data engines here: Clickhouse, Elastic, Cassandra, etc.
+
+We combine datasets from multiple repositories in the derived views, so we have to account for eventual consistency. Updates for each repository arrive in independent orders. Content-hash links help us track dependencies between repos.
+
+```mermaid
+flowchart RL
+    subgraph Public[Public repository]
+        P[Post version]
+    end
+    subgraph Internal[Internal repository]
+        M[Moderation decision]
+    end
+    M -.->|references post CID|P
+```
+
+For example, an internal moderation decision can include the CID of the post version it evaluated. That records a "happens-before" dependency between the post version and the decision. The view can match the decision to the right version even if it receives the decision first.
+
+So, we can build islands of strict consistency &mdash; the repositories &mdash; that feed into an ocean of eventual consistency. The key is deciding which writes need to coordinate. If we're building a users table and need unique usernames, one straightforward approach is to keep the table in a single repository and enforce uniqueness in its write path. Datasets that don't need to coordinate their writes can go in separate repositories.
+
+## Internal spaces
+
+Atproto leans heavily on asynchronous processing because it's an internet protocol. It expects independent indexing processes across the world which don't know about each other. At Bluesky, we have that indexing pipeline already active, but our internal datasets run on entirely parallel infrastructure.
+
+Now that services like [vlpds](https://pds.sensorthings.dev/docs) and [Jetstream](https://bsky.network/docs/jetstream) are becoming operationally robust, we have the opportunity to bring these systems together. We can put organization-controlled repositories into internal [spaces](https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md) and fold their data into the same indexing infrastructure that consumes public atproto records. Those repos could hold internal users tables, moderation tags, PageRank scores, and so on.
+
+The inputs would take different paths: public records could arrive through Jetstream, while permissioned records would need an [authorized spaces syncer](https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md#sync). Both could feed shared views and indexes, with access controls preserved when those views serve data.
+
+```mermaid
+flowchart LR
+    subgraph Public[Public repos]
+        D[User data]
+    end
+    subgraph Internal[Internal space]
+        A[Users table]
+        B[PageRank scores]
+        C[Moderation tags]
+    end
+    A --> S[Spaces sync]
+    B --> S
+    C --> S
+    D --> J[Jetstream]
+    S --> V[(Shared views and indexes)]
+    J --> V
+```
+
+Whether this works comes down to whether space repos fit the data and guarantees we need. We may want more transactional tools than the [space repo API](https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md#xrpc-api) exposes. A custom implementation could add a richer write API alongside the standard endpoints, while preserving the repository format and sync protocol. That could include uniqueness or foreign-key checks within a repository, provided every write enforces them.
+
+Either way, I'm excited to explore the atproto object-store architecture more. It could help us unify our systems within Bluesky, and stop thinking about atproto as the "external" surface.
