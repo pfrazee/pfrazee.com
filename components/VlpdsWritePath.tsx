@@ -76,7 +76,6 @@ export default function VlpdsWritePath() {
         className="overflow-x-auto"
         role="region"
         aria-label="Scrollable vlpds write-path diagram"
-        tabIndex={0}
       >
         <svg
           className="vlpds-write-path block h-auto w-full min-w-[720px]"
