@@ -1,13 +1,13 @@
 ---
 title: The atproto object store architecture
-date: '2026-11-29'
+date: '2026-11-31'
 tags: ['atproto', 'bsky']
-draft: false
+draft: true
 summary: Building around durable objects, synchronization, and independent indexes lets an application combine its own data with records published on atproto.
 images: ['/static/images/atproto-object-store/card.png']
 ---
 
-import Callout from '@/components/callout'
+import Callout from '@/components/Callout'
 
 A bit ago, [Jaz](https://jazco.dev/) mentioned that she's a big believer in building around object stores (the "zero disk architecture" [[1](https://www.pingcap.com/blog/object-storage-new-backbone-data-architecture/), [2](https://turbopuffer.com/blog/object-storage-queue), [3](https://www.tigrisdata.com/blog/object-storage-all-need/)]). The topic first came up when we were looking at the trend of Kafka-likes adopting S3: WarpStream, Bufstream, Kafka diskless. I didn't think much of it at the time, but then she built [vlpds](https://pds.sensorthings.dev/docs) and got me thinking...
 
